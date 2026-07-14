@@ -1,0 +1,26 @@
+[Unit]
+Description=OSINT Investigation Platform API (FastAPI / uvicorn)
+After=network.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=osint
+Group=osint
+WorkingDirectory=/opt/osint-backend/backend
+EnvironmentFile=-/opt/osint-backend/backend/.env
+ExecStart=/opt/osint-backend/backend/.venv/bin/uvicorn app:app --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/osint-backend/backend
+
+[Install]
+WantedBy=multi-user.target

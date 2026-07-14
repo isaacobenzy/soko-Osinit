@@ -1,0 +1,27 @@
+node_modules/
+.cache/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+# ./venv/
+# backend/venv/
+# .env
+# backend/.env
+package-lock.json
+pnpm-lock.yaml
+# Database
+# Database
+*.db
+*.sqlite3
+
+# VS Code
+.vscode/
+
+# Mac/Linux
+.DS_Store
+/.venv
+/worldmonitor-main
+/frontend/dist
+frontend/.env
+/frontend/dist
