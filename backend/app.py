@@ -17,6 +17,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, Dict, Any, List
+import asyncio
 import os
 import uuid
 from dotenv import load_dotenv
@@ -1496,12 +1497,15 @@ async def worldmonitor_aviation_aircraft(
     Live aircraft states proxy (OpenSky public API).
     """
     try:
-        resp = requests.get(
-            "https://opensky-network.org/api/states/all",
-            params={"lamin": lamin, "lomin": lomin, "lamax": lamax, "lomax": lomax},
-            headers={"User-Agent": "Mozilla/5.0"},
-            timeout=10,
-        )
+        def _fetch_opensky() -> Any:
+            return requests.get(
+                "https://opensky-network.org/api/states/all",
+                params={"lamin": lamin, "lomin": lomin, "lamax": lamax, "lomax": lomax},
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=10,
+            )
+
+        resp = await asyncio.to_thread(_fetch_opensky)
         if not resp.ok:
             return {"status": "ok", "data": {"updatedAt": int(time.time() * 1000), "aircraft": []}}
 
@@ -1538,6 +1542,72 @@ async def worldmonitor_aviation_aircraft(
         return {"status": "ok", "data": {"updatedAt": int(time.time() * 1000), "aircraft": []}}
 
 
+def _rss_fetch_sync(url: str, count: int) -> Dict[str, Any]:
+    """Blocking RSS fetch/parse — run via asyncio.to_thread so the event loop stays free."""
+    resp = requests.get(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0",
+            "Accept": "application/rss+xml, application/xml, text/xml, */*",
+        },
+        timeout=12,
+        allow_redirects=True,
+    )
+    if not resp.ok:
+        return {"status": "error", "error": f"HTTP {resp.status_code}"}
+
+    parsed = feedparser.parse(resp.text)
+
+    if parsed.bozo and not parsed.entries:
+        reason = str(parsed.bozo_exception) if parsed.bozo_exception else "Unknown parse error"
+        return {"status": "error", "error": f"Could not parse feed: {reason}"}
+
+    def get_thumbnail(entry):
+        if hasattr(entry, "media_thumbnail") and entry.media_thumbnail:
+            return entry.media_thumbnail[0].get("url")
+        for enc in getattr(entry, "enclosures", []):
+            if enc.get("type", "").startswith("image"):
+                return enc.get("url")
+        return None
+
+    def get_author(entry):
+        if hasattr(entry, "author"):
+            return entry.author
+        authors = getattr(entry, "authors", [])
+        if authors:
+            return authors[0].get("name", "")
+        return ""
+
+    def get_description(entry):
+        if hasattr(entry, "summary"):
+            return entry.summary
+        if hasattr(entry, "content") and entry.content:
+            return entry.content[0].get("value", "")
+        return ""
+
+    items = []
+    for entry in parsed.entries[:count]:
+        items.append({
+            "title":       getattr(entry, "title", "(no title)"),
+            "link":        getattr(entry, "link", "#"),
+            "pubDate":     entry.get("published", entry.get("updated", "")),
+            "author":      get_author(entry),
+            "description": get_description(entry),
+            "thumbnail":   get_thumbnail(entry),
+        })
+
+    feed_info = parsed.feed
+    return {
+        "status": "ok",
+        "feed": {
+            "title":       getattr(feed_info, "title", url),
+            "link":        getattr(feed_info, "link", ""),
+            "description": getattr(feed_info, "subtitle", ""),
+        },
+        "items": items,
+    }
+
+
 # ── RSS Feed Proxy ──
 @app.get("/api/rss/fetch")
 async def rss_fetch(url: str, count: int = 25):
@@ -1556,71 +1626,7 @@ async def rss_fetch(url: str, count: int = 25):
         return {"status": "error", "error": "Invalid feed URL"}
 
     try:
-        resp = requests.get(
-            url,
-            headers={
-                "User-Agent": "Mozilla/5.0",
-                "Accept": "application/rss+xml, application/xml, text/xml, */*",
-            },
-            timeout=12,
-            allow_redirects=True,
-        )
-        if not resp.ok:
-            return {"status": "error", "error": f"HTTP {resp.status_code}"}
-
-        parsed = feedparser.parse(resp.text)
-
-        if parsed.bozo and not parsed.entries:
-            reason = str(parsed.bozo_exception) if parsed.bozo_exception else "Unknown parse error"
-            return {"status": "error", "error": f"Could not parse feed: {reason}"}
-
-        def get_thumbnail(entry):
-            # media:thumbnail
-            if hasattr(entry, "media_thumbnail") and entry.media_thumbnail:
-                return entry.media_thumbnail[0].get("url")
-            # enclosures
-            for enc in getattr(entry, "enclosures", []):
-                if enc.get("type", "").startswith("image"):
-                    return enc.get("url")
-            return None
-
-        def get_author(entry):
-            if hasattr(entry, "author"):
-                return entry.author
-            authors = getattr(entry, "authors", [])
-            if authors:
-                return authors[0].get("name", "")
-            return ""
-
-        def get_description(entry):
-            if hasattr(entry, "summary"):
-                return entry.summary
-            if hasattr(entry, "content") and entry.content:
-                return entry.content[0].get("value", "")
-            return ""
-
-        items = []
-        for entry in parsed.entries[:count]:
-            items.append({
-                "title":       getattr(entry, "title", "(no title)"),
-                "link":        getattr(entry, "link", "#"),
-                "pubDate":     entry.get("published", entry.get("updated", "")),
-                "author":      get_author(entry),
-                "description": get_description(entry),
-                "thumbnail":   get_thumbnail(entry),
-            })
-
-        feed_info = parsed.feed
-        return {
-            "status": "ok",
-            "feed": {
-                "title":       getattr(feed_info, "title", url),
-                "link":        getattr(feed_info, "link", ""),
-                "description": getattr(feed_info, "subtitle", ""),
-            },
-            "items": items,
-        }
-
+        return await asyncio.to_thread(_rss_fetch_sync, url, count)
     except Exception as e:
         logger.error(f"RSS fetch error for {url}: {str(e)}")
         return {"status": "error", "error": f"Failed to fetch feed: {str(e)}"}

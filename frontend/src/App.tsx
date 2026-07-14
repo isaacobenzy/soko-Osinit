@@ -34,8 +34,9 @@ export default function App() {
       }
       return response;
     },
-    retry: false,
-    refetchInterval: 5000,
+    retry: 1,
+    retryDelay: 1000,
+    refetchInterval: 10000,
     refetchIntervalInBackground: true,
     refetchOnReconnect: 'always',
     refetchOnWindowFocus: 'always',

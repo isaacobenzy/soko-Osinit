@@ -143,7 +143,8 @@ const normalizeInvestigation = (inv: Record<string, unknown>): Investigation => 
 };
 
 export const api = {
-  health: () => apiFetch<ApiListResponse<{ ok?: boolean }>>('/api/health', { timeout: 3000 }),
+  // Keep above typical RSS/proxy latency so a busy event loop does not flip the UI to "offline"
+  health: () => apiFetch<ApiListResponse<{ ok?: boolean }>>('/api/health', { timeout: 15000 }),
   worldmonitorSidebar: () => apiFetch<ApiListResponse<WorldMonitorSidebar>>('/api/worldmonitor/sidebar'),
   assistantChat: (payload: { messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>; current_path?: string; case_id?: string }) =>
     apiFetch<ApiListResponse<AssistantChatResponse>>('/api/assistant/chat', {
