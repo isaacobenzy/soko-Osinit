@@ -51,11 +51,35 @@ app = FastAPI(
 )
 
 # ── CORS Configuration ──
-# Allow frontend to connect from localhost and Render
-ALLOWED_ORIGINS = os.getenv(
-    "ALLOWED_ORIGINS",
-    "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173,https://conflict-osint-framework.vercel.app"
-).split(",")
+# Frontend origins allowed to call the API.
+# Set ALLOWED_ORIGINS in .env to the full comma-separated list (no paths, no trailing /).
+# If unset/empty, built-in defaults below are used.
+_DEFAULT_ALLOWED_ORIGINS = ",".join(
+    [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "https://soko-osinit.vercel.app",
+        "https://conflict-osint-framework.vercel.app",
+        "https://prod-sigtrackweb.sigtrackapp.com",
+        "https://staging-sigtrackweb.sigtrackapp.com",
+    ]
+)
+
+
+def _parse_cors_origins(raw: str) -> List[str]:
+    origins: List[str] = []
+    for part in raw.split(","):
+        origin = part.strip().rstrip("/")
+        if origin:
+            origins.append(origin)
+    return origins
+
+
+_cors_env = (os.getenv("ALLOWED_ORIGINS") or "").strip()
+ALLOWED_ORIGINS = _parse_cors_origins(_cors_env or _DEFAULT_ALLOWED_ORIGINS)
+logger.info("CORS allow_origins=%s", ALLOWED_ORIGINS)
 
 app.add_middleware(
     CORSMiddleware,

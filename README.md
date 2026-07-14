@@ -145,11 +145,37 @@ Point the frontend at the public API:
 VITE_API_URL=https://ossint.sigtrackapp.com
 ```
 
-Ensure that frontend origin is listed in backend `ALLOWED_ORIGINS`, then:
+Ensure that frontend origin is listed in backend `ALLOWED_ORIGINS`, then restart.
+
+**Important:** `git pull` does **not** update `/opt/osint-backend/backend/.env` (that file is preserved on purpose). After adding new frontend origins, edit the live env on the VPS:
+
+```bash
+sudo nano /opt/osint-backend/backend/.env
+```
+
+Set (one line, no spaces needed, no trailing slashes, no `/login` path):
+
+```bash
+ALLOWED_ORIGINS=https://soko-osinit.vercel.app,https://prod-sigtrackweb.sigtrackapp.com,https://staging-sigtrackweb.sigtrackapp.com,https://conflict-osint-framework.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000
+```
+
+Then:
 
 ```bash
 sudo systemctl restart osint-backend
+# Confirm origins loaded:
+sudo journalctl -u osint-backend -n 30 --no-pager | grep CORS
 ```
+
+Quick CORS preflight check from your laptop:
+
+```bash
+curl -i -X OPTIONS "https://ossint.sigtrackapp.com/api/health" \
+  -H "Origin: https://soko-osinit.vercel.app" \
+  -H "Access-Control-Request-Method: GET"
+```
+
+You should see `access-control-allow-origin: https://soko-osinit.vercel.app`.
 
 ### 4) Useful commands
 
